@@ -141,6 +141,10 @@
 - **2026-11-28 19:09 UTC** — инцидент #32 `[Instagram] DgRuAhFxnbU: Video info extraction failed: HTTP Error 400` — дубль #31
   (второй рилс того же события). Повтор без cookies успешен, выжимка Claude готова в 19:10:48, update обработан. Для DfNdt84MVgZ
   сообщение выжимки было удалено до правки (`message to edit not found`) — код отработал штатно. Изменений кода нет.
+- **2026-11-29 16:51 UTC** — инцидент #35 `[Instagram] Df2zSw1NUVi: Video info extraction failed: HTTP Error 400` (рилс из канала).
+  Причина та же: cookies Instagram протухшие. Повтор без cookies успешен через 4 с (`Link video`), выжимку делает Claude
+  (Gemini 402). Таймауты getUpdates к инциденту не относятся. Изменений кода нет.
+  Нужно: вход в Instagram в `browser` и пополнение баланса Gemini.
 
 ## Полезное
 - Если `docker logs` пуст после аварийного выключения — читать файл напрямую: `sudo cat $(docker inspect -f {{.LogPath}} link_bot-bot-1) | tr -d '\000'`.
