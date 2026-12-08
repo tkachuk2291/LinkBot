@@ -149,6 +149,9 @@
   Причина та же: cookies Instagram протухшие. Повтор без cookies успешен через 5 с (`Link video`), выжимку делает Claude
   (Gemini 402). Таймауты getUpdates к инциденту не относятся. Изменений кода нет.
   Нужно: вход в Instagram в `browser` и пополнение баланса Gemini.
+- **2026-12-08 08:57 UTC** — инцидент #51 `[Instagram] DgBYdtWJ-Py: Video info extraction failed: HTTP Error 400` (рилс из канала).
+  Причина та же: cookies Instagram протухшие. Повтор без cookies успешен через 6 с (`Link video`). Таймауты getUpdates
+  к инциденту не относятся. Изменений кода нет. Нужно: вход в Instagram в `browser` и пополнение баланса Gemini.
 
 ## Полезное
 - Если `docker logs` пуст после аварийного выключения — читать файл напрямую: `sudo cat $(docker inspect -f {{.LogPath}} link_bot-bot-1) | tr -d '\000'`.
