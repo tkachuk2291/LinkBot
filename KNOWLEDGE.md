@@ -158,6 +158,10 @@
 - **2026-12-08 11:27 UTC** — инцидент #53 `[Instagram] DgpuIN3BlzN: Video info extraction failed: HTTP Error 400` (рилс из канала).
   Причина та же: cookies Instagram протухшие. Повтор без cookies успешен через 3 с (`Link video`), выжимку делает Claude
   (Gemini 402). Таймауты getUpdates к инциденту не относятся. Изменений кода нет. Нужно: вход в Instagram в `browser` и пополнение баланса Gemini.
+- **2026-12-10 10:27 UTC** — инцидент #54 `[Instagram] DgnfEtAOXHY: Failed to parse JSON (JSONDecodeError ... char 0)` (рилс из канала).
+  Новый вид той же ошибки: с протухшими cookies Instagram вернул пустой ответ вместо 400 (yt-dlp 2026.08.19). Повтор без cookies
+  успешен через 6 с (`Link video`), выжимку делает Claude (Gemini 402). Таймауты getUpdates не относятся. Изменений кода нет.
+  Нужно: вход в Instagram в `browser` и пополнение баланса Gemini.
 
 ## Полезное
 - Если `docker logs` пуст после аварийного выключения — читать файл напрямую: `sudo cat $(docker inspect -f {{.LogPath}} link_bot-bot-1) | tr -d '\000'`.
