@@ -2,6 +2,8 @@
 
 Telegram bot that downloads videos from Instagram, TikTok and YouTube links and adds a short AI summary to the caption. For ordinary article links it replies with a summary only.
 
+**Try it:** [@link_parcer_bot](https://t.me/link_parcer_bot) — send a Reels, TikTok or YouTube link. Demo mode gives new users a few free requests a day.
+
 Works in private chats and in channels where the bot is an admin.
 
 ## Features
