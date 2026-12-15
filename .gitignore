@@ -25,3 +25,9 @@ cookies.txt
 
 # Portainer stack secrets
 stack.env
+
+# local tooling and runtime folders
+.claude/
+.mcp.json
+.ignore
+access/

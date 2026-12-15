@@ -8,9 +8,11 @@ services:
       - BROWSER_PROFILE=/browser/.config/chromium/Default
       - SCAN_CHAT_ID=${SCAN_CHAT_ID:-0}
       - BROWSER_URL=${BROWSER_URL:-}
+      - ALLOWED_IDS=${ALLOWED_IDS:-}
     volumes:
       - /home/server/linkbot-browser:/browser:ro
       - /home/server/linkbot-data:/data
+      - ${ACCESS_DIR:-./access}:/access:ro
     restart: unless-stopped
     logging:
       driver: json-file

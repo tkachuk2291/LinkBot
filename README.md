@@ -51,3 +51,16 @@ Running without Docker: install `ffmpeg` and Deno, then `pip install -r requirem
 | `claude_worker.py` | host service that runs `claude -p` for each job |
 | `logsetup.py` | JSON logging |
 | `KNOWLEDGE.md` | design notes and incident log |
+
+## Demo limits
+
+In private chats every message with links counts as one request; posts in channels are never limited.
+The optional file `access/LinkBot.json` (written by AdminBot on the author's server) controls it:
+
+```json
+{"allowed": [123456789], "demo": {"enabled": true, "limit": 10}, "bonus": {}}
+```
+
+`ALLOWED_IDS` and `allowed` have no limit; with `demo.enabled` everyone else gets `limit` requests a day (Kyiv time),
+then the bot answers "the demo limit for today is over" and the owner gets a request for unlimited access.
+No file or `demo.enabled: false` — the bot works for everyone, as before.

@@ -167,3 +167,6 @@
 - Если `docker logs` пуст после аварийного выключения — читать файл напрямую: `sudo cat $(docker inspect -f {{.LogPath}} link_bot-bot-1) | tr -d '\000'`.
 - Проверить скачивание вручную: `docker exec link_bot-bot-1 yt-dlp -s <url>`.
 - `all bot.py` — пустой файл, лежит в репозитории исторически.
+
+## Демо-лимиты (2026-12-16)
+- `demo.py` + `demo_allows()` в main.py: только личка, 1 сообщение со ссылками = 1 запрос; каналы (`history.CHAT_TYPES`) не лимитируются. Владелец в `ALLOWED_IDS` (stack.env compose/1). `/access` смонтирован (`ACCESS_DIR` в stack.env). Управление: AdminBot → LinkBot → «🎟 Демо-лимиты».

@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 
 import claude_ai
 import cookies
+import demo as demo_lib
 import history
 from logsetup import aiogram_middleware, setup_logging, watch_loop
 
@@ -670,6 +671,30 @@ async def handle_links(bot: Bot, chat_id: int, message_id: int, urls: list[str])
             await queue_link(chat_id, message_id, url, status)
 
 
+DEMO = demo_lib.Demo(getenv("ACCESS_FILE", "/access/LinkBot.json"), Path(getenv("DATA_DIR", "/data")) / "demo.json",
+                     {int(x) for x in (getenv("ALLOWED_IDS") or "").replace(" ", "").split(",") if x.isdigit()})
+DEMO_ASKED: dict[int, float] = {}
+
+
+async def demo_allows(message: Message) -> bool:
+    """Demo quota for private chats: one message with links = one request. Channels are never limited."""
+    user = message.from_user
+    if user is None:
+        return True
+    quota = DEMO.check(user.id)
+    if quota.ok is None or quota.unlimited:
+        return True
+    if quota.ok:
+        logging.info("Demo request", extra=demo_lib.log_fields(user.id, user.full_name, user.username or "", quota))
+        return True
+    if time.time() - DEMO_ASKED.get(user.id, 0) > 600:
+        DEMO_ASKED[user.id] = time.time()
+        logging.info("Demo quota is over", extra={"event": "access_request", "demo": True, "user_id": user.id,
+                                                  "user_name": user.full_name, "username": user.username or ""})
+    await message.answer(demo_lib.exhausted_text(quota, "ru"))
+    return False
+
+
 @dp.my_chat_member()
 async def chat_member_handler(event: ChatMemberUpdated) -> None:
     if event.chat.type in history.CHAT_TYPES and event.new_chat_member.status in ("administrator", "member"):
@@ -686,7 +711,7 @@ async def link_handler(message: Message) -> None:
         if origin is not None and origin.type == "channel" and message.chat.id == history.SCAN_CHAT:
             await connect_chat(message, origin.chat, origin.message_id)
             return
-        if urls:
+        if urls and await demo_allows(message):
             await handle_links(message.bot, message.chat.id, message.message_id, urls)
         return
     if not history.is_known(message.chat.id):
