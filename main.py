@@ -396,8 +396,8 @@ async def summarize_url(url: str) -> str:
     return await claude_ai.summarize_url(url, prompt)
 
 
-async def show_summary(target: Message, summary_coro) -> None:
-    """Дописує вижимку в підпис до відео чи фото або в текст повідомлення."""
+async def show_summary(target: Message, summary_coro, note: str = "") -> None:
+    """Дописує вижимку в підпис до відео чи фото або в текст повідомлення, note — рядок у кінці."""
     if target.video or target.photo:
         edit, field, limit = target.edit_caption, "caption", MAX_CAPTION
     else:
@@ -413,18 +413,19 @@ async def show_summary(target: Message, summary_coro) -> None:
         summary = await summary_coro
     except Exception as e:
         logging.exception("Summary failed")
-        await safe_edit(f"Не удалось сделать выжимку: {e}")
+        await safe_edit(f"Не удалось сделать выжимку: {e}{note}")
         return
 
     body = f"📝 <b>Выжимка</b>\n\n<blockquote>{summary.strip()}</blockquote>"
-    if len(body) <= limit:
+    if len(body) + len(note) <= limit:
         try:
-            await edit(**{field: body}, parse_mode="HTML")
+            await edit(**{field: body + note}, parse_mode="HTML")
             return
         except TelegramBadRequest as e:
             logging.warning("HTML edit failed (%s), sending plain text", e.message)
 
-    await safe_edit(html.unescape(re.sub(r"<[^>]+>", "", body)))
+    plain = html.unescape(re.sub(r"<[^>]+>", "", body))
+    await safe_edit(plain[:limit - len(note)] + note)
 
 
 @dp.message(Command("start"))
@@ -525,6 +526,7 @@ async def process_link(bot: Bot, chat_id: int, message_id: int, url: str, source
     """Качает видео по ссылке и отвечает им на исходное сообщение.
     Сбой сети пробрасывает наружу, чтобы ссылку поставили в очередь."""
     reply_to = ReplyParameters(message_id=message_id, allow_sending_without_reply=True)
+    note = ""
 
     with tempfile.TemporaryDirectory() as folder:
         try:
@@ -546,6 +548,8 @@ async def process_link(bot: Bot, chat_id: int, message_id: int, url: str, source
                                           reply_parameters=reply_to)
             await delete_quietly(status)
             stat("photo", source)
+            if source == "instagram" and cookies.is_dead():
+                note = "\n\n🔇 Если в посте была музыка, её нет: Instagram разлогинил бота, трек отдаёт только после входа."
         elif path.stat().st_size > MAX_SIZE:
             stat("too_big", source)
             target = status
@@ -563,7 +567,7 @@ async def process_link(bot: Bot, chat_id: int, message_id: int, url: str, source
             stat("video", source)
 
         try:
-            await show_summary(target, summarize_media(path, meta, video["duration"] if video else None))
+            await show_summary(target, summarize_media(path, meta, video["duration"] if video else None), note)
         except Exception:
             logging.exception("Summary failed after video was sent")
 

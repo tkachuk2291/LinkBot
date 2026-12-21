@@ -162,6 +162,12 @@
   Новый вид той же ошибки: с протухшими cookies Instagram вернул пустой ответ вместо 400 (yt-dlp 2026.08.19). Повтор без cookies
   успешен через 6 с (`Link video`), выжимку делает Claude (Gemini 402). Таймауты getUpdates не относятся. Изменений кода нет.
   Нужно: вход в Instagram в `browser` и пополнение баланса Gemini.
+- **2026-12-21 13:30 UTC** — фото-пост DhIdVtrt73S (из канала) пришёл картинкой без музыки, выжимка упала.
+  Причина: музыку к фото Instagram отдаёт только залогиненному (`/api/v1/media/<pk>/info/`); cookies протухшие (с cookies
+  `Failed to parse JSON`), а анонимно трека нет нигде: ни в GraphQL `PolarisLoggedOutDesktopWWWPostRootContentQuery`, ни в HTML/embed.
+  Выжимка: Gemini 402 → Claude, а логин Claude на хосте истёк (`login reached its time limit`); владелец сделал `/login`, `claude -p` снова работает.
+  Фикс: при мёртвых cookies в подписи фото из Instagram пишется «🔇 Если в посте была музыка, её нет…» (`cookies.is_dead`, `note` в `show_summary`),
+  в напоминании о входе упомянуты фото без музыки. Чтобы звук вернулся — войти в Instagram в `browser`.
 
 ## Полезное
 - Если `docker logs` пуст после аварийного выключения — читать файл напрямую: `sudo cat $(docker inspect -f {{.LogPath}} link_bot-bot-1) | tr -d '\000'`.

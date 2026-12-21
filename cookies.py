@@ -39,6 +39,10 @@ def mark_dead(url: str) -> None:
     _state.update(dead=True, url=url, notified=0.0, mtime=_mtime(), checked=0.0, revived=False)
 
 
+def is_dead() -> bool:
+    return _state["dead"]
+
+
 def mark_alive() -> None:
     if not _state["dead"]:
         return
@@ -49,7 +53,7 @@ def mark_alive() -> None:
 def _login_text() -> str:
     where = f"\n{BROWSER_URL}" if BROWSER_URL else "\n(адрес браузера не задан: переменная BROWSER_URL)"
     return (
-        "🔑 Instagram разлогинил бота: с cookies он отвечает отказом, закрытые посты не скачаются.\n"
+        "🔑 Instagram разлогинил бота: с cookies он отвечает отказом, закрытые посты не скачаются, а фото придут без музыки.\n"
         "Зайди в Instagram в браузере бота (логин и пароль браузера — BROWSER_USER и BROWSER_PASSWORD из stack.env):"
         f"{where}\n"
         "После входа я сам проверю cookies и напишу."
