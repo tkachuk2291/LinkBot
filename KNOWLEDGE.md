@@ -7,7 +7,7 @@
 - Один файл `main.py`, aiogram 3, yt-dlp, ffmpeg, Gemini (`google-genai`).
 - `get_media` → `fetch` (yt-dlp) → `make_telegram_friendly` (H.264 + faststart, иначе Telegram играет только звук).
 - Instagram: cookies из профиля Chromium контейнера `browser` (`BROWSER_PROFILE`), при ошибке повтор без cookies.
-- Посты только с фото: картинка + музыка из Instagram API → `photo_with_music` склеивает видео.
+- Посты только с фото: картинка + музыка из Instagram API → `photo_with_music` склеивает видео. Ролик максимум 15 с (`PHOTO_MUSIC_MAX`, владелец 2026-12-21); `cut_audio` тянет с CDN только этот кусок через ffmpeg, при ошибке — весь трек.
 - Лимит Telegram для ботов — 50 МБ; больше — только выжимка.
 - `process_link` — общая логика для нового сообщения и для повтора из очереди.
 

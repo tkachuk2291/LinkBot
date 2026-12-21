@@ -44,6 +44,7 @@ RETRY_EVERY = 60
 DOWNLOAD_TIMEOUT = 120
 SOCKET_TIMEOUT = 20
 MIN_SPEED = 200 * 1024
+PHOTO_MUSIC_MAX = 15
 GIVE_UP_AFTER = 24 * 3600
 NETWORK_MARKERS = (
     "timed out", "timeout", "could not resolve", "name resolution", "connection reset",
@@ -295,9 +296,27 @@ def get_instagram_music(ydl: yt_dlp.YoutubeDL, url: str, folder: str) -> tuple[P
         return None
     timing = info.get("music_consumption_info") or {}
     start = (timing.get("audio_asset_start_time_in_ms") or 0) / 1000
-    duration = (timing.get("overlap_duration_in_ms") or 30000) / 1000
+    duration = min((timing.get("overlap_duration_in_ms") or 30000) / 1000, PHOTO_MUSIC_MAX)
     track = " — ".join(filter(None, (asset.get("display_artist"), asset.get("title"))))
+    clip = cut_audio(audio_url, start, duration, Path(folder) / "music_clip.m4a")
+    if clip is not None:
+        return clip, 0.0, duration, track
     return download(ydl, audio_url, Path(folder) / "music"), start, duration, track
+
+
+def cut_audio(url: str, start: float, duration: float, out: Path) -> Path | None:
+    """Тягне з CDN лише потрібний шматок треку, а не всю пісню; None — якщо не вийшло."""
+    try:
+        subprocess.run(
+            ["ffmpeg", "-y", "-v", "error", "-rw_timeout", str(SOCKET_TIMEOUT * 1_000_000),
+             "-ss", str(start), "-t", str(duration), "-i", url,
+             "-vn", "-c:a", "aac", "-b:a", "128k", str(out)],
+            check=True, timeout=DOWNLOAD_TIMEOUT,
+        )
+    except (subprocess.SubprocessError, OSError) as e:
+        logging.warning("Can't cut music clip, downloading whole track: %s", type(e).__name__)
+        return None
+    return out if out.exists() and out.stat().st_size > 0 else None
 
 
 def photo_with_music(image: Path, audio: Path, start: float, duration: float) -> Path:
