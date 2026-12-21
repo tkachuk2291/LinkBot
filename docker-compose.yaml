@@ -9,6 +9,9 @@ services:
       - SCAN_CHAT_ID=${SCAN_CHAT_ID:-0}
       - BROWSER_URL=${BROWSER_URL:-}
       - ALLOWED_IDS=${ALLOWED_IDS:-}
+      - INTERNAL_TOKEN=${INTERNAL_TOKEN:-}
+      - SETTINGS_API_URL=http://api:8000
+      - WEBAPP_URL=${WEBAPP_URL:-https://server.tail637fbe.ts.net:8443/link/}
     volumes:
       - /home/server/linkbot-browser:/browser:ro
       - /home/server/linkbot-data:/data
@@ -42,3 +45,54 @@ services:
       options:
         max-size: "20m"
         max-file: "5"
+
+  api:
+    build: ./web/backend
+    environment:
+      - DJANGO_SECRET_KEY=${DJANGO_SECRET_KEY:?задай DJANGO_SECRET_KEY в stack.env}
+      - DJANGO_ALLOWED_HOSTS=server.tail637fbe.ts.net,localhost,127.0.0.1,api
+      - DJANGO_CSRF_TRUSTED_ORIGINS=https://server.tail637fbe.ts.net:8443
+      - DJANGO_SCRIPT_NAME=/link
+      - DJANGO_STATIC_ROOT=/static
+      - DJANGO_SUPERUSER_USERNAME=${DJANGO_SUPERUSER_USERNAME:-}
+      - DJANGO_SUPERUSER_EMAIL=${DJANGO_SUPERUSER_EMAIL:-admin@localhost}
+      - DJANGO_SUPERUSER_PASSWORD=${DJANGO_SUPERUSER_PASSWORD:-}
+      - DATA_DIR=/data
+      - BOT_TOKEN=${BOT_TOKEN}
+      - ALLOWED_IDS=${ALLOWED_IDS:-}
+      - INTERNAL_TOKEN=${INTERNAL_TOKEN:-}
+      - CHANNELS_FILE=/bot-data/channels.json
+    volumes:
+      - /home/server/linkbot-data/web:/data
+      - /home/server/linkbot-data:/bot-data:ro
+      - static:/static
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/schema/', timeout=5)"]
+      interval: 15s
+      timeout: 6s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  web:
+    build: ./web/frontend
+    depends_on:
+      - api
+    ports:
+      - 127.0.0.1:${WEB_PORT:-8099}:80
+    volumes:
+      - static:/static:ro
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+volumes:
+  static:

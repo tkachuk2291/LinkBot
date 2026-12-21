@@ -48,6 +48,16 @@
   systemd-сервис `linkbot-claude` (`claude_worker.py`, юнит в репо `linkbot-claude.service`) запускает `claude -p` под логином пользователя server и пишет `result.json`.
   Журнал: `journalctl -u linkbot-claude`. Таймаут ожидания в боте 420 с.
 
+## Mini App настроек (с 2026-12-21)
+- https://server.tail637fbe.ts.net:8443/link/ (Funnel `/link` → 127.0.0.1:8099). Открывается кнопкой меню «Настройки», кнопкой «⚙️ Настройки» в /start и /settings (только личка).
+- Стек Django + DRF (`web/backend`, app `prefs`, SQLite `~/linkbot-data/web/db.sqlite3`) + React/Vite (`web/frontend`, nginx). Сервисы `api` и `web` в том же стеке `link_bot`.
+- Настройки на чат (`ChatSettings`): send_media, summary, articles, music, instagram/tiktok/youtube, language (ru/uk/en), length (short=400 симв./full).
+  Личка — сам пользователь; каналы из `channels.json` — владелец (ALLOWED_IDS) или админ канала (`getChatMember`, кэш 10 мин).
+- Вход по Telegram initData (HMAC с BOT_TOKEN, 7 дней). Бот читает `GET /api/internal/settings/<chat_id>` с `X-Internal-Token` (`prefs.py`, кэш 20 с; API лежит — старые или дефолтные настройки). Снаружи `/api/internal/` закрыт в nginx.
+- Swagger `/link/api/docs/`, Django admin `/link/admin/` (anton, пароль `DJANGO_SUPERUSER_PASSWORD` в stack.env compose/1). Тесты: `python manage.py test prefs` в `web/backend`.
+- Chat id каналов отрицательные — в urls свой конвертер `<chat:...>` (`<int:>` минус не принимает).
+- Деплой: скопировать в compose/1 `main.py prefs.py docker-compose.yaml .dockerignore` и `web/` (без node_modules/dist), `up -d --build bot api web`.
+
 ## Деплой
 - Стек Portainer `link_bot`, файлы стека: `/var/lib/docker/volumes/portainer_data/_data/compose/1`, секреты в `stack.env`.
 - Сервисы: `bot` (наш код) и `browser` (lscr.io/linuxserver/chromium, порт 127.0.0.1:3000, для входа в Instagram).

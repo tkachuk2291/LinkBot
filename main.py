@@ -22,12 +22,14 @@ import claude_ai
 import cookies
 import demo as demo_lib
 import history
+import prefs
 from logsetup import aiogram_middleware, setup_logging, watch_loop
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
 from aiogram.filters import Command
-from aiogram.types import ChatMemberUpdated, FSInputFile, Message, ReplyParameters
+from aiogram.types import (ChatMemberUpdated, FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup,
+                           MenuButtonWebApp, Message, ReplyParameters, WebAppInfo)
 from google import genai
 from google.genai import errors, types
 
@@ -59,7 +61,7 @@ SOURCES = {
 }
 
 SUMMARY_PROMPT = """\
-Ты делаешь выжимку для Telegram-канала. Пиши на русском, даже если оригинал на другом языке.
+Ты делаешь выжимку для Telegram-канала. {language}
 
 1. Сначала определи, ЧТО это: фрагмент сериала, фильма, мультфильма, аниме, шоу, игра, \
 музыка/клип, обзор товара, рецепт, лайфхак, обучение, новость, юмор, блог и т.п. \
@@ -168,7 +170,8 @@ class YdlLogger:
         logging.error(msg)
 
 
-def fetch(ydl_opts: dict, url: str, source: str, folder: str) -> tuple[dict, list, Path | None, tuple | None]:
+def fetch(ydl_opts: dict, url: str, source: str, folder: str,
+          with_music: bool = True) -> tuple[dict, list, Path | None, tuple | None]:
     """Качає відео, а для поста з фото — картинку і музику до неї."""
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=False)
@@ -182,11 +185,11 @@ def fetch(ydl_opts: dict, url: str, source: str, folder: str) -> tuple[dict, lis
             if image_url is None:
                 raise RuntimeError("В посте нет ни видео, ни фото")
             image = download(ydl, image_url, Path(folder) / "image")
-            music = get_instagram_music(ydl, url, folder) if source == "instagram" else None
+            music = get_instagram_music(ydl, url, folder) if source == "instagram" and with_music else None
     return info, videos, image, music
 
 
-def get_media(url: str, source: str, folder: str) -> tuple[Path, str, dict | None]:
+def get_media(url: str, source: str, folder: str, with_music: bool = True) -> tuple[Path, str, dict | None]:
     """Качає відео з поста. Для поста лише з фото повертає картинку і None замість даних відео."""
     ydl_opts = {
         'format': 'bv*+ba/b',
@@ -206,7 +209,7 @@ def get_media(url: str, source: str, folder: str) -> tuple[Path, str, dict | Non
         ydl_opts['cookiesfrombrowser'] = cookies.options()
 
     try:
-        info, videos, image, music = fetch(ydl_opts, url, source, folder)
+        info, videos, image, music = fetch(ydl_opts, url, source, folder, with_music)
         if source == "instagram":
             cookies.mark_alive()
     except Exception as e:
@@ -215,7 +218,7 @@ def get_media(url: str, source: str, folder: str) -> tuple[Path, str, dict | Non
         logging.warning("Download with cookies failed, retrying without them")
         ydl_opts.pop('cookiesfrombrowser', None)
         try:
-            info, videos, image, music = fetch(ydl_opts, url, source, folder)
+            info, videos, image, music = fetch(ydl_opts, url, source, folder, with_music)
         except SlowDownload:
             cookies.mark_dead(url)
             raise
@@ -354,17 +357,23 @@ def gemini_exhausted(error: BaseException) -> bool:
     return isinstance(error, errors.APIError) and error.code in (402, 429, 500, 503)
 
 
-async def summarize_media(path: Path, meta: str, duration: float | None = None) -> str:
+def summary_prompt(settings: prefs.Settings, limit: int) -> str:
+    return SUMMARY_PROMPT.format(max_chars=settings.max_chars(limit), language=settings.language_line)
+
+
+async def summarize_media(path: Path, meta: str, duration: float | None = None,
+                          settings: prefs.Settings = prefs.Settings()) -> str:
+    prompt = summary_prompt(settings, MAX_CAPTION - 200)
     try:
-        return await gemini_media(path, meta)
+        return await gemini_media(path, meta, prompt)
     except Exception as e:
         if not gemini_exhausted(e):
             raise
         logging.warning("Gemini limits exhausted (%s), summary by Claude", e.code)
-    return await claude_ai.summarize_media(path, meta, SUMMARY_PROMPT.format(max_chars=MAX_CAPTION - 200), duration)
+    return await claude_ai.summarize_media(path, meta, prompt, duration)
 
 
-async def gemini_media(path: Path, meta: str) -> str:
+async def gemini_media(path: Path, meta: str, prompt: str) -> str:
     file = await gemini.aio.files.upload(file=path)
     try:
         while file.state == types.FileState.PROCESSING:
@@ -373,7 +382,6 @@ async def gemini_media(path: Path, meta: str) -> str:
         if file.state == types.FileState.FAILED:
             raise RuntimeError("Gemini не смог обработать файл")
 
-        prompt = SUMMARY_PROMPT.format(max_chars=MAX_CAPTION - 200)
         return await generate(
             [file, f"{prompt}\nДанные поста с сайта:\n{meta[:3000]}"],
             tools=[SEARCH],
@@ -382,8 +390,8 @@ async def gemini_media(path: Path, meta: str) -> str:
         await gemini.aio.files.delete(name=file.name)
 
 
-async def summarize_url(url: str) -> str:
-    prompt = SUMMARY_PROMPT.format(max_chars=MAX_TEXT - 500)
+async def summarize_url(url: str, settings: prefs.Settings = prefs.Settings()) -> str:
+    prompt = summary_prompt(settings, MAX_TEXT - 500)
     try:
         return await generate(
             f"{prompt}\n\n{url}",
@@ -428,12 +436,28 @@ async def show_summary(target: Message, summary_coro, note: str = "") -> None:
     await safe_edit(plain[:limit - len(note)] + note)
 
 
-@dp.message(Command("start"))
+WEBAPP_URL = getenv("WEBAPP_URL", "https://server.tail637fbe.ts.net:8443/link/")
+
+
+def settings_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="⚙️ Настройки", web_app=WebAppInfo(url=WEBAPP_URL)),
+    ]])
+
+
+@dp.message(Command("start"), F.chat.type == "private")
 async def command_start_handler(message: Message) -> None:
     await message.answer(
         "Пришли ссылку на видео из Instagram, TikTok или YouTube, "
-        "или на любую статью, и я сделаю выжимку."
+        "или на любую статью, и я сделаю выжимку.\n\n"
+        "В настройках можно выключить видео, выжимку, музыку или отдельные сайты — для лички и для своих каналов.",
+        reply_markup=settings_keyboard(),
     )
+
+
+@dp.message(Command("settings"), F.chat.type == "private")
+async def command_settings_handler(message: Message) -> None:
+    await message.answer("Настройки бота для лички и каналов, где ты админ:", reply_markup=settings_keyboard())
 
 
 async def is_reachable(url: str) -> bool:
@@ -526,11 +550,13 @@ async def process_link(bot: Bot, chat_id: int, message_id: int, url: str, source
     """Качает видео по ссылке и отвечает им на исходное сообщение.
     Сбой сети пробрасывает наружу, чтобы ссылку поставили в очередь."""
     reply_to = ReplyParameters(message_id=message_id, allow_sending_without_reply=True)
+    settings = await prefs.get(chat_id)
     note = ""
+    waiting = "⏳ Делаю выжимку..." if settings.summary else None
 
     with tempfile.TemporaryDirectory() as folder:
         try:
-            path, meta, video = await asyncio.to_thread(get_media, url, source, folder)
+            path, meta, video = await asyncio.to_thread(get_media, url, source, folder, settings.music)
         except Exception as e:
             if is_network_error(e) or not await internet_ok():
                 raise
@@ -543,31 +569,37 @@ async def process_link(bot: Bot, chat_id: int, message_id: int, url: str, source
                 await status.edit_text("Не удалось скачать видео по этой ссылке.")
             return
 
-        if video is None:
-            target = await bot.send_photo(chat_id, FSInputFile(path), caption="⏳ Делаю выжимку...",
+        if source == "instagram" and video is None and settings.music and cookies.is_dead():
+            note = "\n\n🔇 Если в посте была музыка, её нет: Instagram разлогинил бота, трек отдаёт только после входа."
+
+        if not settings.send_media:
+            stat("summary", source)
+            target = status
+            await target.edit_text("⏳ Делаю выжимку...")
+        elif video is None:
+            target = await bot.send_photo(chat_id, FSInputFile(path), caption=waiting or (note.strip() or None),
                                           reply_parameters=reply_to)
             await delete_quietly(status)
             stat("photo", source)
-            if source == "instagram" and cookies.is_dead():
-                note = "\n\n🔇 Если в посте была музыка, её нет: Instagram разлогинил бота, трек отдаёт только после входа."
         elif path.stat().st_size > MAX_SIZE:
             stat("too_big", source)
             target = status
-            await target.edit_text(
-                "Видео больше 50 МБ, Telegram не даёт боту его отправить.\n"
-                "⏳ Делаю выжимку..."
-            )
+            await target.edit_text("Видео больше 50 МБ, Telegram не даёт боту его отправить."
+                                   + ("\n⏳ Делаю выжимку..." if settings.summary else ""))
         else:
             target = await bot.send_video(
-                chat_id, FSInputFile(path), caption="⏳ Делаю выжимку...", supports_streaming=True,
+                chat_id, FSInputFile(path), caption=waiting or (note.strip() or None), supports_streaming=True,
                 width=video["width"], height=video["height"], duration=video["duration"],
                 reply_parameters=reply_to,
             )
             await delete_quietly(status)
             stat("video", source)
 
+        if not settings.summary and settings.send_media:
+            return
         try:
-            await show_summary(target, summarize_media(path, meta, video["duration"] if video else None), note)
+            await show_summary(target, summarize_media(path, meta, video["duration"] if video else None, settings),
+                               note)
         except Exception:
             logging.exception("Summary failed after video was sent")
 
@@ -648,17 +680,24 @@ async def retry_one(bot: Bot, item: dict) -> None:
 
 async def handle_links(bot: Bot, chat_id: int, message_id: int, urls: list[str]) -> None:
     reply_to = ReplyParameters(message_id=message_id, allow_sending_without_reply=True)
+    settings = await prefs.get(chat_id)
     for url in urls:
         if "." not in (urlparse(url).hostname or ""):
             continue
         source = detect_source(url)
         if source is None:
+            if not settings.articles:
+                continue
             if not await is_reachable(url):
                 logging.info("Skip unreachable link %s", url)
                 continue
             status = await bot.send_message(chat_id, "⏳ Делаю выжимку...", reply_parameters=reply_to)
             stat("summary", None)
-            await show_summary(status, summarize_url(url))
+            await show_summary(status, summarize_url(url, settings))
+            continue
+
+        if not settings.source_on(source) or not (settings.send_media or settings.summary):
+            logging.info("Skip %s link: off in settings", source)
             continue
 
         if source == "instagram" and not INSTAGRAM_POST_RE.search(url):
@@ -770,6 +809,10 @@ async def main() -> None:
     dp.update.outer_middleware(aiogram_middleware())
     bot = Bot(token=TOKEN)
     bot.session.middleware(history.RememberSent())
+    try:
+        await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Настройки", web_app=WebAppInfo(url=WEBAPP_URL)))
+    except Exception:
+        logging.exception("Can't set menu button")
     retry_task = asyncio.create_task(retry_pending(bot))
     catch_up_task = asyncio.create_task(catch_up_loop(bot))
     cookies_task = asyncio.create_task(cookies.watch(bot, instagram_cookies_work))

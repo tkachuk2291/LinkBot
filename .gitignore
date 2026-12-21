@@ -31,3 +31,9 @@ stack.env
 .mcp.json
 .ignore
 access/
+
+# web build output
+web/frontend/node_modules/
+web/frontend/dist/
+web/backend/data/
+web/backend/staticfiles/
