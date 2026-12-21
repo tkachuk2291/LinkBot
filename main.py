@@ -281,8 +281,8 @@ def get_instagram_music(ydl: yt_dlp.YoutubeDL, url: str, folder: str) -> tuple[P
         return None
     ie = ydl.get_info_extractor("Instagram")
     data = ie._download_json(
-        f"https://i.instagram.com/api/v1/media/{_id_to_pk(shortcode[1])}/info/", shortcode[1],
-        headers=ie._api_headers, fatal=False,
+        f"{ie._API_BASE_URL}/media/{_id_to_pk(shortcode[1])}/info/", shortcode[1],
+        headers=ie._api_headers, impersonate=ie._can_impersonate and ie._is_web_app, fatal=False,
     )
     music = ((data or {}).get("items") or [{}])[0].get("music_metadata") or {}
     info = music.get("music_info") or {}

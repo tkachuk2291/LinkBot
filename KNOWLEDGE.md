@@ -168,6 +168,8 @@
   Выжимка: Gemini 402 → Claude, а логин Claude на хосте истёк (`login reached its time limit`); владелец сделал `/login`, `claude -p` снова работает.
   Фикс: при мёртвых cookies в подписи фото из Instagram пишется «🔇 Если в посте была музыка, её нет…» (`cookies.is_dead`, `note` в `show_summary`),
   в напоминании о входе упомянуты фото без музыки. Чтобы звук вернулся — войти в Instagram в `browser`.
+  Дополнение (13:5x): после входа фото всё равно шло без музыки — `get_instagram_music` ходил в `i.instagram.com/api/v1`, который теперь
+  отвечает `{"status":"fail"}`. Фикс: `ie._API_BASE_URL` (`www.instagram.com/api/v1`) + impersonate, как у yt-dlp.
 
 ## Полезное
 - Если `docker logs` пуст после аварийного выключения — читать файл напрямую: `sudo cat $(docker inspect -f {{.LogPath}} link_bot-bot-1) | tr -d '\000'`.
