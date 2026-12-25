@@ -765,7 +765,7 @@ async def chat_member_handler(event: ChatMemberUpdated) -> None:
 
 
 @dp.channel_post()
-@dp.message(F.chat.type == "private")
+@dp.message(F.chat.type.in_({"private", "group", "supergroup"}))
 async def link_handler(message: Message) -> None:
     urls = history.find_urls(message.text or message.caption, message.entities or message.caption_entities)
     if message.chat.type not in history.CHAT_TYPES:

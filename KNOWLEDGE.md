@@ -188,3 +188,8 @@
 
 ## Демо-лимиты (2026-12-16)
 - `demo.py` + `demo_allows()` в main.py: только личка, 1 сообщение со ссылками = 1 запрос; каналы (`history.CHAT_TYPES`) не лимитируются. Владелец в `ALLOWED_IDS` (stack.env compose/1). `/access` смонтирован (`ACCESS_DIR` в stack.env). Управление: AdminBot → LinkBot → «🎟 Демо-лимиты».
+
+## Группы и супергруппы (2026-12-25)
+- `link_handler` слушает `message` в private, group и supergroup + `channel_post`. До этого сообщения из групп приходили, но были «not handled» —
+  в супергруппе «Life together» (-1005925577031, добавила @aleksaa13) ссылки не обрабатывались.
+- Privacy mode у бота включён (`can_read_all_group_messages=False`), поэтому в группе бот должен быть админом, иначе обычные сообщения не придут.
